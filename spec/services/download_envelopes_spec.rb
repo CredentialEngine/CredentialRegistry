@@ -88,9 +88,7 @@ RSpec.describe DownloadEnvelopes do # rubocop:todo RSpec/MultipleMemoizedHelpers
           expect(entry1.fetch('decoded_resource')).to eq(
             envelope1.processed_resource
           )
-          expect(entry1.fetch('updated_at').to_time).to be_within(1.second).of(
-            envelope1.updated_at
-          )
+          expect(entry1.fetch('updated_at')).to eq(envelope1.reload.updated_at.utc.iso8601)
 
           expect(entry2.fetch('envelope_ceterms_ctid')).to eq(
             envelope2.envelope_ceterms_ctid
@@ -98,9 +96,7 @@ RSpec.describe DownloadEnvelopes do # rubocop:todo RSpec/MultipleMemoizedHelpers
           expect(entry2.fetch('decoded_resource')).to eq(
             envelope2.processed_resource
           )
-          expect(entry2.fetch('updated_at').to_time).to be_within(1.second).of(
-            envelope2.updated_at
-          )
+          expect(entry2.fetch('updated_at')).to eq(envelope2.reload.updated_at.utc.iso8601)
 
           expect(entry3.fetch('envelope_ceterms_ctid')).to eq(
             envelope3.envelope_ceterms_ctid
@@ -108,9 +104,7 @@ RSpec.describe DownloadEnvelopes do # rubocop:todo RSpec/MultipleMemoizedHelpers
           expect(entry3.fetch('decoded_resource')).to eq(
             envelope3.processed_resource
           )
-          expect(entry3.fetch('updated_at').to_time).to be_within(1.second).of(
-            envelope3.updated_at
-          )
+          expect(entry3.fetch('updated_at')).to eq(envelope3.reload.updated_at.utc.iso8601)
 
           expect(envelope_download.internal_error_message).to be_nil
           expect(envelope_download.status).to eq('finished')
@@ -127,7 +121,16 @@ RSpec.describe DownloadEnvelopes do # rubocop:todo RSpec/MultipleMemoizedHelpers
           Zip::OutputStream.write_buffer(buffer) do |stream|
             [envelope1, envelope2, envelope3].each do |envelope|
               stream.put_next_entry("#{envelope.envelope_ceterms_ctid}.json")
-              stream.puts('{}')
+              stream.puts(JSON.generate(
+                updated_at: '2025-01-02 03:04:05 UTC',
+                node_headers: {
+                  created_at: '2025-01-01 03:04:05 UTC',
+                  updated_at: '2025-01-02 03:04:05 UTC',
+                  deleted_at: nil,
+                  revision_history: [{ created_at: '2025-01-02 03:04:05 UTC' }]
+                },
+                decoded_resource: { 'updated_at' => 'leave unchanged' }
+              ))
             end
           end
 
@@ -173,7 +176,16 @@ RSpec.describe DownloadEnvelopes do # rubocop:todo RSpec/MultipleMemoizedHelpers
           entry2 = entries.fetch("#{envelope2.envelope_ceterms_ctid}.json")
           entry3 = entries.fetch("#{envelope4.envelope_ceterms_ctid}.json")
 
-          expect(entry1).to eq({})
+          expect(entry1).to eq(
+            'updated_at' => '2025-01-02T03:04:05Z',
+            'node_headers' => {
+              'created_at' => '2025-01-01T03:04:05Z',
+              'updated_at' => '2025-01-02T03:04:05Z',
+              'deleted_at' => nil,
+              'revision_history' => [{ 'created_at' => '2025-01-02T03:04:05Z' }]
+            },
+            'decoded_resource' => { 'updated_at' => 'leave unchanged' }
+          )
 
           expect(entry2.fetch('envelope_ceterms_ctid')).to eq(
             envelope2.envelope_ceterms_ctid
@@ -181,9 +193,7 @@ RSpec.describe DownloadEnvelopes do # rubocop:todo RSpec/MultipleMemoizedHelpers
           expect(entry2.fetch('decoded_resource')).to eq(
             envelope2.processed_resource
           )
-          expect(entry2.fetch('updated_at').to_time).to be_within(1.second).of(
-            envelope2.updated_at
-          )
+          expect(entry2.fetch('updated_at')).to eq(envelope2.reload.updated_at.utc.iso8601)
 
           expect(entry3.fetch('envelope_ceterms_ctid')).to eq(
             envelope4.envelope_ceterms_ctid
@@ -191,9 +201,7 @@ RSpec.describe DownloadEnvelopes do # rubocop:todo RSpec/MultipleMemoizedHelpers
           expect(entry3.fetch('decoded_resource')).to eq(
             envelope4.processed_resource
           )
-          expect(entry3.fetch('updated_at').to_time).to be_within(1.second).of(
-            envelope4.updated_at
-          )
+          expect(entry3.fetch('updated_at')).to eq(envelope4.reload.updated_at.utc.iso8601)
 
           expect(envelope_download.internal_error_message).to be_nil
           expect(envelope_download.status).to eq('finished')

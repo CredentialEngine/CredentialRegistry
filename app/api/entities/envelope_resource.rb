@@ -137,7 +137,7 @@ module API
       end
 
       def last_verified_on
-        object.envelope.last_verified_on
+        object.envelope.last_verified_on&.iso8601
       end
     end
   end

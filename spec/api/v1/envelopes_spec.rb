@@ -39,6 +39,16 @@ RSpec.describe API::V1::Envelopes do
         )
       end
 
+      it 'returns ISO 8601 envelope and node header timestamps' do
+        envelope = envelopes.last.reload
+        expect_json('0.updated_at', envelope.updated_at.utc.iso8601)
+        expect_json('0.last_verified_on', envelope.last_verified_on.iso8601)
+        headers = envelope.decoded_node_headers
+        expect_json('0.node_headers.created_at', Time.zone.parse(headers.created_at).utc.iso8601)
+        expect_json('0.node_headers.updated_at', Time.zone.parse(headers.updated_at).utc.iso8601)
+        expect_json('0.node_headers.deleted_at', nil)
+      end
+
       it 'presents the JWT fields in decoded form' do
         expect_json('0.decoded_resource.name', 'The Constitution at Work')
       end
@@ -64,6 +74,7 @@ RSpec.describe API::V1::Envelopes do
         it "returns only envelopes' metadata" do
           expect_json_sizes(2)
           expect_json('0.envelope_id', envelopes.last.envelope_id)
+          expect_json('0.updated_at', envelopes.last.reload.updated_at.utc.iso8601)
           expect_json('0.resource', nil)
           expect_json('0.decoded_resource', nil)
         end

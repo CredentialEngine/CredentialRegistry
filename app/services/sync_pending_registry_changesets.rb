@@ -1,3 +1,4 @@
+require 'metadata_timestamp'
 require 'envelope_metadata'
 require 'json'
 require 'net/http'
@@ -148,11 +149,11 @@ class SyncPendingRegistryChangesets
   end
 
   def action_payload(identifier, updated_at, payload)
-    { action: :upsert, identifier: identifier, payload: payload, updated_at: updated_at.iso8601 }
+    { action: :upsert, identifier: identifier, payload: payload, updated_at: MetadataTimestamp.format(updated_at) }
   end
 
   def delete_payload(identifier, updated_at, payload = nil)
-    { action: :delete, identifier: identifier, payload: payload, updated_at: updated_at.iso8601 }
+    { action: :delete, identifier: identifier, payload: payload, updated_at: MetadataTimestamp.format(updated_at) }
   end
 
   def deliver_changeset(actions)

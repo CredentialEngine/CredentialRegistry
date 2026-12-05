@@ -1,3 +1,6 @@
+require 'metadata_timestamp'
+require 'json'
+
 # Dumps an envelope community's envelopes into a ZIP archive and uploads it to S3
 class DownloadEnvelopes # rubocop:todo Metrics/ClassLength
   attr_reader :envelope_download, :updated_at
@@ -57,13 +60,32 @@ class DownloadEnvelopes # rubocop:todo Metrics/ClassLength
 
         destination = File.join(dirname, File.basename(entry.name))
         entry.get_input_stream do |input|
-          File.open(destination, 'wb') { |output| IO.copy_stream(input, output) }
+          File.write(destination, JSON.generate(normalize_metadata(JSON.parse(input.read))))
         end
       end
     end
   rescue StandardError => e
     Airbrake.notify(e)
     raise
+  end
+
+  # Old entries are carried into incremental dumps without being reserialized.
+  def normalize_metadata(payload)
+    normalize_timestamps(payload, %w[updated_at])
+    headers = payload['node_headers']
+    if headers
+      normalize_timestamps(headers, %w[created_at updated_at deleted_at])
+      Array(headers['revision_history']).each do |version|
+        normalize_timestamps(version, %w[created_at])
+      end
+    end
+    payload
+  end
+
+  def normalize_timestamps(payload, keys)
+    keys.each do |key|
+      payload[key] = MetadataTimestamp.format(payload[key]) if payload.key?(key)
+    end
   end
 
   def destroy_envelope_events

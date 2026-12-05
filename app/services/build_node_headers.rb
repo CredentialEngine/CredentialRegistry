@@ -1,3 +1,5 @@
+require 'metadata_timestamp'
+
 # Builds the node headers that are appended to the envelope when it's saved
 class BuildNodeHeaders
   attr_reader :envelope
@@ -8,9 +10,9 @@ class BuildNodeHeaders
 
   def headers
     {
-      created_at: envelope.created_at,
-      updated_at: envelope.updated_at,
-      deleted_at: envelope.deleted_at,
+      created_at: MetadataTimestamp.format(envelope.created_at),
+      updated_at: MetadataTimestamp.format(envelope.updated_at),
+      deleted_at: MetadataTimestamp.format(envelope.deleted_at),
       versions: versions_header
     }
   end
@@ -20,7 +22,7 @@ class BuildNodeHeaders
       {
         head: version.next.blank?,
         event: version.event,
-        created_at: version.created_at,
+        created_at: MetadataTimestamp.format(version.created_at),
         author: version.whodunnit,
         url: version_url(version)
       }
