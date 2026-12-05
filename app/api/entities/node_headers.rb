@@ -1,3 +1,5 @@
+require 'metadata_timestamp'
+
 module API
   module Entities
     # Presenter for the node headers added automatically
@@ -20,15 +22,15 @@ module API
                               desc: 'Deletion date' }
 
       def created_at
-        Time.zone.parse(object.created_at) if object.created_at?
+        MetadataTimestamp.format(object.created_at)
       end
 
       def deleted_at
-        Time.zone.parse(object.deleted_at) if object.deleted_at?
+        MetadataTimestamp.format(object.deleted_at)
       end
 
       def updated_at
-        Time.zone.parse(object.updated_at) if object.updated_at?
+        MetadataTimestamp.format(object.updated_at)
       end
     end
   end

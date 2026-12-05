@@ -238,6 +238,24 @@ RSpec.describe SyncPendingRegistryChangesets do # rubocop:todo RSpec/MultipleMem
     expect(metadata_delete_payload).to eq(json_normalize(@deleted_metadata_payload))
   end
 
+  it 'writes ISO 8601 timestamps in actual upsert and delete metadata JSON entries' do
+    service.call
+    entries = zip_entries(uploaded_objects.values.first.fetch(:body))
+    pattern = /\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\z/
+
+    %w[upserts deletes].zip([@upload_envelope, @delete_envelope]).each do |action, envelope|
+      payload = JSON.parse(entries.fetch("#{action}/metadata/#{envelope.envelope_ceterms_ctid.downcase}.json"))
+      expect(payload.fetch('updated_at')).to eq(envelope.updated_at.utc.iso8601)
+      expect(payload.fetch('last_verified_on')).to match(/\A\d{4}-\d{2}-\d{2}\z/)
+      headers = payload.fetch('node_headers')
+      %w[created_at updated_at].each { |key| expect(headers.fetch(key)).to match(pattern) }
+      expect(headers.fetch('deleted_at')).to be_nil.or match(pattern)
+      headers.fetch('revision_history').each do |version|
+        expect(version.fetch('created_at')).to match(pattern)
+      end
+    end
+  end
+
   it 'marks both version and resource cutoffs synced after upload' do
     service.call
 

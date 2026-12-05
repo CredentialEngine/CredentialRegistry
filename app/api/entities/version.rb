@@ -1,3 +1,5 @@
+require 'metadata_timestamp'
+
 module API
   module Entities
     # Presenter for an Envelope Version
@@ -22,7 +24,7 @@ module API
       end
 
       def created_at
-        Time.zone.parse(object.created_at) if object.created_at?
+        MetadataTimestamp.format(object.created_at)
       end
     end
   end

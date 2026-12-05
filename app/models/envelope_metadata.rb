@@ -1,3 +1,5 @@
+require 'metadata_timestamp'
+
 class EnvelopeMetadata
   attr_reader :envelope
 
@@ -24,8 +26,8 @@ class EnvelopeMetadata
       owned_by: envelope.organization&._ctid,
       published_by: envelope.publishing_organization&._ctid,
       changed: false,
-      updated_at: envelope.updated_at,
-      last_verified_on: envelope.last_verified_on
+      updated_at: MetadataTimestamp.format(envelope.updated_at),
+      last_verified_on: envelope.last_verified_on&.iso8601
     }
   end
 
@@ -37,9 +39,9 @@ class EnvelopeMetadata
     {
       resource_digest: headers.resource_digest,
       revision_history: Array(headers.versions).map { |version| revision_history_entry(version) },
-      created_at: parse_time(headers.created_at),
-      updated_at: parse_time(headers.updated_at),
-      deleted_at: parse_time(headers.deleted_at)
+      created_at: MetadataTimestamp.format(headers.created_at),
+      updated_at: MetadataTimestamp.format(headers.updated_at),
+      deleted_at: MetadataTimestamp.format(headers.deleted_at)
     }
   end
 
@@ -47,7 +49,7 @@ class EnvelopeMetadata
     {
       head: version.head,
       event: version.event,
-      created_at: parse_time(version.created_at),
+      created_at: MetadataTimestamp.format(version.created_at),
       actor: revision_actor(version),
       url: version.url
     }
@@ -55,11 +57,5 @@ class EnvelopeMetadata
 
   def revision_actor(version)
     version.author.presence || version.whodunnit
-  end
-
-  def parse_time(value)
-    return if value.blank?
-
-    Time.zone.parse(value)
   end
 end
