@@ -118,16 +118,16 @@ RUN mkdir -p /runtime/usr/local /runtime/etc /runtime/usr/bin /runtime/usr/lib64
     cp -a /etc/ssl /runtime/etc/ || true && \
     mkdir -p /runtime/etc/crypto-policies/back-ends && \
     if [ -f /etc/crypto-policies/back-ends/opensslcnf.config ]; then \
-    cp -a /etc/crypto-policies/back-ends/opensslcnf.config /runtime/etc/crypto-policies/back-ends/; \
+        cp -a /etc/crypto-policies/back-ends/opensslcnf.config /runtime/etc/crypto-policies/back-ends/; \
     elif [ -f /usr/share/crypto-policies/back-ends/opensslcnf.config ]; then \
-    cp -a /usr/share/crypto-policies/back-ends/opensslcnf.config /runtime/etc/crypto-policies/back-ends/; \
+        cp -a /usr/share/crypto-policies/back-ends/opensslcnf.config /runtime/etc/crypto-policies/back-ends/; \
     fi && \
     cp -a /usr/bin/openssl /runtime/usr/bin/ && \
     for b in \
-    /usr/bin/psql /usr/bin/pg_dump /usr/bin/pg_restore \
-    /usr/pgsql-17/bin/psql /usr/pgsql-17/bin/pg_dump /usr/pgsql-17/bin/pg_restore; do \
-    [ -f "$b" ] || continue; \
-    cp -aL "$b" /runtime/usr/bin/ 2>/dev/null || true; \
+        /usr/bin/psql /usr/bin/pg_dump /usr/bin/pg_restore \
+        /usr/pgsql-17/bin/psql /usr/pgsql-17/bin/pg_dump /usr/pgsql-17/bin/pg_restore; do \
+        [ -f "$b" ] || continue; \
+        cp -aL "$b" /runtime/usr/bin/ 2>/dev/null || true; \
     done && \
     mkdir -p /runtime/usr/lib64/ossl-modules && \
     cp -a /usr/lib64/ossl-modules/* /runtime/usr/lib64/ossl-modules/ 2>/dev/null || true
@@ -141,19 +141,23 @@ RUN set -eux; \
     mkdir -p /runtime/usr/lib64; \
     targets="/usr/local/bin/ruby /usr/bin/psql /usr/bin/pg_dump /usr/bin/pg_restore /usr/bin/git /usr/bin/zip /usr/bin/unzip /usr/bin/find"; \
     if [ -d "$APP_PATH/vendor/bundle" ]; then \
-    sofiles=$(find "$APP_PATH/vendor/bundle" -type f -name "*.so" || true); \
-    targets="$targets $sofiles"; \
+        sofiles=$(find "$APP_PATH/vendor/bundle" -type f -name "*.so" || true); \
+        targets="$targets $sofiles"; \
     fi; \
     for t in $targets; do \
-    [ -f "$t" ] || continue; \
-    ldd "$t" | awk '/=> \/|\//{print $3}' | sed -e 's/(0x[0-9a-fA-F]\+)//g' | grep -E '^/' || true; \
+        [ -f "$t" ] || continue; \
+        ldd "$t" | awk '/=> \/|\//{print $3}' | sed -e 's/(0x[0-9a-fA-F]\+)//g' | grep -E '^/' || true; \
     done | sort -u | while read -r lib; do \
-    [ -f "$lib" ] || continue; \
-    cp -a "$lib" /runtime/usr/lib64/ 2>/dev/null || true; \
+        [ -f "$lib" ] || continue; \
+        cp -aL "$lib" /runtime/usr/lib64/ 2>/dev/null || true; \
     done
 
 RUN set -eux; \
-    # Copy commonly required runtime shared libraries (no loop)
+    # Copy commonly required runtime shared libraries (dereferencing versioned GCC/C++ symlinks)
+    cp -aL /usr/lib64/libgcc_s*            /runtime/usr/lib64/ 2>/dev/null || true; \
+    cp -aL /lib64/libgcc_s*                /runtime/usr/lib64/ 2>/dev/null || true; \
+    cp -aL /usr/lib64/libstdc++.so*        /runtime/usr/lib64/ 2>/dev/null || true; \
+    cp -aL /lib64/libstdc++.so*            /runtime/usr/lib64/ 2>/dev/null || true; \
     cp -a /usr/lib64/libcurl.so.*          /runtime/usr/lib64/ 2>/dev/null || true; \
     cp -a /usr/lib64/libnghttp2.so.*       /runtime/usr/lib64/ 2>/dev/null || true; \
     cp -a /usr/lib64/libidn2.so.*          /runtime/usr/lib64/ 2>/dev/null || true; \
@@ -210,11 +214,9 @@ RUN set -eux; \
     cp -a /usr/lib64/libgmp.so.*           /runtime/usr/lib64/ 2>/dev/null || true; \
     cp -a /usr/lib64/libffi.so.*           /runtime/usr/lib64/ 2>/dev/null || true; \
     cp -a /usr/lib64/libgdbm.so.*          /runtime/usr/lib64/ 2>/dev/null || true; \
-    # App
+    # App and runtime home directories
     cp -a $APP_PATH /runtime/app; \
-    mkdir -p /runtime/app/tmp/pids /runtime/app/log; \
-    if [ -x /usr/bin/git ]; then cp -a /usr/bin/git /runtime/usr/bin/git; fi; \
-    if [ -d /usr/libexec/git-core ]; then mkdir -p /runtime/usr/libexec && cp -a /usr/libexec/git-core /runtime/usr/libexec/git-core; fi; \
+    mkdir -p /runtime/app/tmp/pids /runtime/app/log /runtime/home/registry; \
     # Zip/unzip utilities required by certain jobs
     if [ -x /usr/bin/zip ]; then cp -a /usr/bin/zip /runtime/usr/bin/zip; fi; \
     if [ -x /usr/bin/unzip ]; then cp -a /usr/bin/unzip /runtime/usr/bin/unzip; fi; \
@@ -223,7 +225,8 @@ RUN set -eux; \
     # Timezone data for TZInfo
     mkdir -p /runtime/usr/share && cp -a /usr/share/zoneinfo /runtime/usr/share/zoneinfo; \
     chmod 0755 /tmp/docker-entrypoint.sh; \
-    cp /tmp/docker-entrypoint.sh /runtime/usr/bin/docker-entrypoint.sh
+    cp /tmp/docker-entrypoint.sh /runtime/usr/bin/docker-entrypoint.sh; \
+    chown -R 1000:1000 /runtime/app /runtime/home/registry
 
 # Test target: build explicitly with `docker build --target test` or
 # `docker compose -f docker-compose.test.yml build`
@@ -241,8 +244,8 @@ COPY spec/ /app/spec/
 COPY .rspec /app/.rspec
 CMD ["bundle", "exec", "rspec"]
 
-# Production Runtime stage (UBI 10 micro) - kept LAST so default `docker build` is always non-root
-FROM registry.access.redhat.com/ubi10/ubi-micro:10.0-1754556444 AS runtime
+# Production Runtime stage (UBI 10.2 micro — matches builder ABI)
+FROM registry.access.redhat.com/ubi10/ubi-micro:10.2 AS runtime
 
 ENV APP_PATH=/app
 ARG RUBY_VERSION=3.4.7
