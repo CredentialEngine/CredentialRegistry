@@ -1,3 +1,6 @@
+require 'json-schema'
+JSON::Validator.use_multi_json = false
+
 # Generic JSON Schema validator
 class JSONSchemaValidator
   attr_reader :params, :schema
