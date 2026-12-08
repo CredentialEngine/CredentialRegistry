@@ -2,7 +2,7 @@ FROM registry.access.redhat.com/ubi10/ubi-minimal:10.2 AS builder
 
 ARG PLAT=x86_64
 ARG RUBY_VERSION=3.4.7
-ENV APP_PATH=/app/
+ENV APP_PATH=/app
 ENV LANGUAGE=en_US:en
 ENV LANG=C.UTF-8
 ENV LC_ALL=C.UTF-8
@@ -71,25 +71,19 @@ RUN set -eux; \
     cd /tmp/ruby-src; \
     ./configure --disable-install-doc --with-openssl-dir=/usr; \
     make -j"$(nproc)" && make install; \
-    rm -rf /tmp/ruby-src /tmp/ruby.tar.gz;
+    rm -rf /tmp/ruby-src /tmp/ruby.tar.gz
 
-COPY Gemfile Gemfile.lock .ruby-version $APP_PATH
+COPY Gemfile Gemfile.lock .ruby-version $APP_PATH/
 
 # Install gems from the resolved lockfile at BUNDLE_PATH.
 RUN mkdir -p /app/vendor/bundle
 
-# Install the EXACT bundler version from Gemfile.lock (“BUNDLED WITH”)
+# Install the EXACT bundler version from Gemfile.lock ("BUNDLED WITH")
 RUN set -eux; \
-    gem install bundler -v 2.7.2 --no-document
-
-# Deployment settings (allows network, but stays frozen to the lockfile)
-# RUN gem install bundler
-RUN bundle config set without 'development test'
-RUN bundle install --verbose
-
-RUN bundle config set deployment true
-
-# Optional Install root certificates.
+    gem install bundler -v 2.7.2 --no-document; \
+    bundle config set without 'development test'; \
+    bundle install --verbose; \
+    bundle config set deployment true
 
 # Copy application sources
 COPY app/       $APP_PATH/app
@@ -100,37 +94,40 @@ COPY fixtures/  $APP_PATH/fixtures
 COPY lib/       $APP_PATH/lib
 COPY log/       $APP_PATH/log
 COPY public/    $APP_PATH/public
-COPY config.ru  $APP_PATH
-COPY Rakefile   $APP_PATH
-COPY README.md $APP_PATH/README.md
+COPY config.ru  $APP_PATH/
+COPY Rakefile   $APP_PATH/
+COPY README.md  $APP_PATH/README.md
+
+# Ensure rackup and sidekiq binstubs match the installed bundle and are executable
+RUN set -eux; \
+    bundle binstub rackup sidekiq --force; \
+    chmod +x $APP_PATH/bin/*
 
 COPY docker-entrypoint.sh /tmp/docker-entrypoint.sh
 
 # Collect runtime artifacts to a staging dir
 RUN mkdir -p /runtime/usr/local /runtime/etc /runtime/usr/bin /runtime/usr/lib64 && \
-    # Ruby runtime from /usr/local
     mkdir -p /runtime/usr/local/bin /runtime/usr/local/lib && \
     cp -a /usr/local/bin/ruby /runtime/usr/local/bin/ && \
-    cp -a /usr/local/bin/gem /runtime/usr/local/bin/ 2>/dev/null && \
-    cp -a /usr/local/bin/rake /runtime/usr/local/bin/ 2>/dev/null && \
-    cp -a /usr/local/bin/bundle /runtime/usr/local/bin/ 2>/dev/null && \
-    cp -a /usr/local/bin/bundler /runtime/usr/local/bin/ 2>/dev/null && \
+    cp -a /usr/local/bin/gem /runtime/usr/local/bin/ 2>/dev/null || true && \
+    cp -a /usr/local/bin/rake /runtime/usr/local/bin/ 2>/dev/null || true && \
+    cp -a /usr/local/bin/bundle /runtime/usr/local/bin/ 2>/dev/null || true && \
+    cp -a /usr/local/bin/bundler /runtime/usr/local/bin/ 2>/dev/null || true && \
     cp -a /usr/local/lib/ruby /runtime/usr/local/lib/ && \
     cp -a /etc/pki /runtime/etc/ && \
     cp -a /etc/ssl /runtime/etc/ || true && \
     mkdir -p /runtime/etc/crypto-policies/back-ends && \
     if [ -f /etc/crypto-policies/back-ends/opensslcnf.config ]; then \
-    cp -a /etc/crypto-policies/back-ends/opensslcnf.config /runtime/etc/crypto-policies/back-ends/; \
+        cp -a /etc/crypto-policies/back-ends/opensslcnf.config /runtime/etc/crypto-policies/back-ends/; \
     elif [ -f /usr/share/crypto-policies/back-ends/opensslcnf.config ]; then \
-    cp -a /usr/share/crypto-policies/back-ends/opensslcnf.config /runtime/etc/crypto-policies/back-ends/; \
+        cp -a /usr/share/crypto-policies/back-ends/opensslcnf.config /runtime/etc/crypto-policies/back-ends/; \
     fi && \
     cp -a /usr/bin/openssl /runtime/usr/bin/ && \
-    # Copy PostgreSQL client binaries, dereferencing symlinks if present
     for b in \
-    /usr/bin/psql /usr/bin/pg_dump /usr/bin/pg_restore \
-    /usr/pgsql-17/bin/psql /usr/pgsql-17/bin/pg_dump /usr/pgsql-17/bin/pg_restore; do \
-    [ -f "$b" ] || continue; \
-    cp -aL "$b" /runtime/usr/bin/ 2>/dev/null || true; \
+        /usr/bin/psql /usr/bin/pg_dump /usr/bin/pg_restore \
+        /usr/pgsql-17/bin/psql /usr/pgsql-17/bin/pg_dump /usr/pgsql-17/bin/pg_restore; do \
+        [ -f "$b" ] || continue; \
+        cp -aL "$b" /runtime/usr/bin/ 2>/dev/null || true; \
     done && \
     mkdir -p /runtime/usr/lib64/ossl-modules && \
     cp -a /usr/lib64/ossl-modules/* /runtime/usr/lib64/ossl-modules/ 2>/dev/null || true
@@ -144,18 +141,23 @@ RUN set -eux; \
     mkdir -p /runtime/usr/lib64; \
     targets="/usr/local/bin/ruby /usr/bin/psql /usr/bin/pg_dump /usr/bin/pg_restore /usr/bin/git /usr/bin/zip /usr/bin/unzip /usr/bin/find"; \
     if [ -d "$APP_PATH/vendor/bundle" ]; then \
-    sofiles=$(find "$APP_PATH/vendor/bundle" -type f -name "*.so" || true); \
-    targets="$targets $sofiles"; \
+        sofiles=$(find "$APP_PATH/vendor/bundle" -type f -name "*.so" || true); \
+        targets="$targets $sofiles"; \
     fi; \
     for t in $targets; do \
-    [ -f "$t" ] || continue; \
-    ldd "$t" | awk '/=> \/|\//{print $3}' | sed -e 's/(0x[0-9a-fA-F]\+)//g' | grep -E '^/' || true; \
+        [ -f "$t" ] || continue; \
+        ldd "$t" | awk '/=> \/|\//{print $3}' | sed -e 's/(0x[0-9a-fA-F]\+)//g' | grep -E '^/' || true; \
     done | sort -u | while read -r lib; do \
-    [ -f "$lib" ] || continue; \
-    cp -a "$lib" /runtime/usr/lib64/ 2>/dev/null || true; \
+        [ -f "$lib" ] || continue; \
+        cp -aL "$lib" /runtime/usr/lib64/ 2>/dev/null || true; \
     done
+
 RUN set -eux; \
-    # Copy commonly required runtime shared libraries (no loop)
+    # Copy commonly required runtime shared libraries (dereferencing versioned GCC/C++ symlinks)
+    cp -aL /usr/lib64/libgcc_s*            /runtime/usr/lib64/ 2>/dev/null || true; \
+    cp -aL /lib64/libgcc_s*                /runtime/usr/lib64/ 2>/dev/null || true; \
+    cp -aL /usr/lib64/libstdc++.so*        /runtime/usr/lib64/ 2>/dev/null || true; \
+    cp -aL /lib64/libstdc++.so*            /runtime/usr/lib64/ 2>/dev/null || true; \
     cp -a /usr/lib64/libcurl.so.*          /runtime/usr/lib64/ 2>/dev/null || true; \
     cp -a /usr/lib64/libnghttp2.so.*       /runtime/usr/lib64/ 2>/dev/null || true; \
     cp -a /usr/lib64/libidn2.so.*          /runtime/usr/lib64/ 2>/dev/null || true; \
@@ -212,11 +214,9 @@ RUN set -eux; \
     cp -a /usr/lib64/libgmp.so.*           /runtime/usr/lib64/ 2>/dev/null || true; \
     cp -a /usr/lib64/libffi.so.*           /runtime/usr/lib64/ 2>/dev/null || true; \
     cp -a /usr/lib64/libgdbm.so.*          /runtime/usr/lib64/ 2>/dev/null || true; \
-    # App
+    # App and runtime home directories
     cp -a $APP_PATH /runtime/app; \
-    # Git client for gems that call `git` at runtime
-    if [ -x /usr/bin/git ]; then cp -a /usr/bin/git /runtime/usr/bin/git; fi; \
-    if [ -d /usr/libexec/git-core ]; then mkdir -p /runtime/usr/libexec && cp -a /usr/libexec/git-core /runtime/usr/libexec/git-core; fi; \
+    mkdir -p /runtime/app/tmp/pids /runtime/app/log /runtime/home/registry; \
     # Zip/unzip utilities required by certain jobs
     if [ -x /usr/bin/zip ]; then cp -a /usr/bin/zip /runtime/usr/bin/zip; fi; \
     if [ -x /usr/bin/unzip ]; then cp -a /usr/bin/unzip /runtime/usr/bin/unzip; fi; \
@@ -224,41 +224,12 @@ RUN set -eux; \
     if [ -x /usr/bin/find ]; then cp -a /usr/bin/find /runtime/usr/bin/find; fi; \
     # Timezone data for TZInfo
     mkdir -p /runtime/usr/share && cp -a /usr/share/zoneinfo /runtime/usr/share/zoneinfo; \
-    chmod +x /tmp/docker-entrypoint.sh; cp /tmp/docker-entrypoint.sh /runtime/usr/bin/docker-entrypoint.sh
+    chmod 0755 /tmp/docker-entrypoint.sh; \
+    cp /tmp/docker-entrypoint.sh /runtime/usr/bin/docker-entrypoint.sh; \
+    chown -R 1000:1000 /runtime/app /runtime/home/registry
 
-# Runtime stage (UBI 10 micro)
-FROM registry.access.redhat.com/ubi10/ubi-micro:10.0-1754556444
-
-ENV APP_PATH=/app/
-ARG RUBY_VERSION=3.4.7
-ENV PATH="/usr/local/bin:$PATH"
-ENV LD_LIBRARY_PATH="/usr/lib64:/lib64:/usr/local/lib"
-ENV OPENSSL_MODULES="/usr/lib64/ossl-modules"
-ENV OPENSSL_CONF="/etc/pki/tls/openssl.cnf"
-ENV HOME="/home/registry"
-ENV BUNDLE_PATH="/app/vendor/bundle"
-
-WORKDIR $APP_PATH
-
-# Copy runtime files from builder
-COPY --from=builder /runtime/ /
-
-# Create runtime user (ubi-micro lacks useradd)
-RUN set -eux; \
-    uid=1000; gid=1000; \
-    mkdir -p /home/registry; \
-    echo "registry:x:${uid}:${gid}:Registry User:/home/registry:/bin/sh" >> /etc/passwd; \
-    echo "registry:x:${gid}:" >> /etc/group; \
-    chown -R ${uid}:${gid} /app /home/registry
-USER 1000
-
-ENTRYPOINT ["/usr/bin/docker-entrypoint.sh"]
-
-EXPOSE 9292
-
-# Test target: use the same Ruby/build environment and BUNDLE_PATH as production,
-# but add test/development dependencies and RSpec sources.
-# Build with: docker compose -f docker-compose.test.yml build
+# Test target: build explicitly with `docker build --target test` or
+# `docker compose -f docker-compose.test.yml build`
 FROM builder AS test
 ENV RACK_ENV=test \
     BUNDLE_PATH=/app/vendor/bundle \
@@ -271,5 +242,41 @@ RUN set -eux; \
     bundle check
 COPY spec/ /app/spec/
 COPY .rspec /app/.rspec
-# Run under the builder image (not UBI micro): dev/test native gems may need extra libraries.
 CMD ["bundle", "exec", "rspec"]
+
+# Production Runtime stage (UBI 10.2 micro — matches builder ABI)
+FROM registry.access.redhat.com/ubi10/ubi-micro:10.2 AS runtime
+
+ENV APP_PATH=/app
+ARG RUBY_VERSION=3.4.7
+ENV PATH="/app/bin:/usr/local/bin:$PATH"
+ENV LD_LIBRARY_PATH="/usr/lib64:/lib64:/usr/local/lib"
+ENV OPENSSL_MODULES="/usr/lib64/ossl-modules"
+ENV OPENSSL_CONF="/etc/pki/tls/openssl.cnf"
+ENV HOME="/home/registry"
+ENV BUNDLE_PATH="/app/vendor/bundle"
+ENV BUNDLE_GEMFILE="/app/Gemfile"
+ENV BUNDLE_DEPLOYMENT="true"
+ENV BUNDLE_WITHOUT="development:test"
+
+WORKDIR $APP_PATH
+
+# Copy runtime files from builder with non-root ownership on /app
+COPY --from=builder /runtime/ /
+
+# Configure non-root user 1000:1000 cleanly (ubi-micro lacks useradd)
+RUN set -eux; \
+    uid=1000; gid=1000; \
+    mkdir -p /home/registry /app/tmp/pids /app/log; \
+    grep -q "^registry:" /etc/group || echo "registry:x:${gid}:" >> /etc/group; \
+    grep -q "^registry:" /etc/passwd || echo "registry:x:${uid}:${gid}:Registry User:/home/registry:/bin/sh" >> /etc/passwd; \
+    chown -R ${uid}:${gid} /app /home/registry; \
+    chmod 0755 /usr/bin/docker-entrypoint.sh
+
+# Numeric UID:GID satisfies Kubernetes `runAsNonRoot: true` without needing a UID lookup
+USER 1000:1000
+
+ENTRYPOINT ["/usr/bin/docker-entrypoint.sh"]
+CMD ["bundle", "exec", "rackup", "-o", "0.0.0.0", "-p", "9292"]
+
+EXPOSE 9292
