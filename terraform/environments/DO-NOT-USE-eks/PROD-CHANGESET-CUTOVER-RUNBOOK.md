@@ -45,7 +45,7 @@ kubectl --context ce-registry-eks apply -f k8s-manifests-prod/app-service-accoun
 kubectl --context ce-registry-eks apply -f k8s-manifests-prod/app-configmap.yaml
 ```
 **Intentional configmap delta:** besides adding the 5 changeset/`AWS_REGION` keys, this apply
-also **drops `ARGO_WORKFLOWS_MAX_WORKERS`** — a live-only key added out-of-band that was never in the
+also **drops the retired Argo Workflows worker-limit environment variable** — a live-only key added out-of-band that was never in the
 tracked manifest. This is deliberate: the new image is Argo-less and doesn't read it. It's timing-safe
 because we apply without a restart, so running (old) pods keep their env until the image swap in Step 3.
 This is the only live key removed; no existing values change.

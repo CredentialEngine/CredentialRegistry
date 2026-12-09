@@ -33,7 +33,6 @@ Airborne.configure do |config|
 end
 
 ENV['ENCRYPTED_PRIVATE_KEY_SECRET'] ||= Secrets::ENCRYPTED_PRIVATE_KEY_SECRET
-ENV['NEPTUNE_ENDPOINT'] ||= "https://#{Faker::Internet.domain_name}:8182"
 
 # VCR configuration
 VCR.configure do |config|

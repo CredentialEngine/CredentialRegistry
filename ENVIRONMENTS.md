@@ -21,7 +21,7 @@ Each folder contains a consistent set of YAML files:
 - `app-configmap.yaml`, `app-secrets.yaml` – application settings per environment.
 - `app-deployment.yaml`, `worker-deployment.yaml` – web/worker pods.
 - `db-migrate-job.yaml` – one-off Kubernetes Job to run database migrations.
-- Supporting resources (ingress, service accounts, Redis, Elasticsearch/OpenSearch, etc.) tailored to that environment’s needs.
+- Supporting resources (ingress, service accounts, Redis, etc.) tailored to that environment’s needs.
 
 ### Environment snapshots
 

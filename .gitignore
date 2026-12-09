@@ -50,7 +50,6 @@ build/
 
 /db/dump/*.dump
 /db/dump/*.sql
-/db/neo4j
 
 config/authorized_keys/ce_registry/public_key.txt
 config/authorized_keys/ce_registry_dev/public_key.txt

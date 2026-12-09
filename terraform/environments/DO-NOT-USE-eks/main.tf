@@ -361,11 +361,6 @@ module "cloudwatch_slack_forwarder" {
 
   log_filters = [
     {
-      name           = "es-warn-sandbox"
-      log_group_name = "/aws/containerinsights/ce-registry-eks/application"
-      filter_pattern = "\"WARN\" \"elasticsearch\" \"credreg-sandbox\""
-    },
-    {
       name           = "k8s-backoff-prod-staging"
       log_group_name = "/aws/containerinsights/ce-registry-eks/application"
       filter_pattern = "{ ($.log_processed.reason = \"BackOff\") && (($.log_processed.involvedObject.namespace = \"credreg-prod\") || ($.log_processed.involvedObject.namespace = \"credreg-sandbox\")) }"

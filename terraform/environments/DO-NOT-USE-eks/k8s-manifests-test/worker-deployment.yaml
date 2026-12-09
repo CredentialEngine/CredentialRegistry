@@ -39,8 +39,6 @@ spec:
           value: Credential Engine Test
         - name: PATH
           value: /app/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
-        - name: ARGO_WORKFLOWS_TOKEN_PATH
-          value: /var/run/secrets/argo-workflows/token
         envFrom:
         - secretRef:
             name: app-secrets
@@ -56,10 +54,6 @@ spec:
           requests:
             cpu: 256m
             memory: 384Mi
-        volumeMounts:
-        - mountPath: /var/run/secrets/argo-workflows
-          name: argo-workflows-token
-          readOnly: true
       nodeSelector:
         env: test
       priorityClassName: test-normal
@@ -69,10 +63,3 @@ spec:
         key: env
         operator: Equal
         value: test
-      volumes:
-      - name: argo-workflows-token
-        secret:
-          items:
-          - key: token
-            path: token
-          secretName: argo-workflows-token
