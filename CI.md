@@ -1,5 +1,7 @@
 ## CI & CD How to’s
 
+**Deployment caveat:** The remaining image deployment workflows (`deploy.yaml` and `deploy-feature-to-staging.yaml`) update existing Kubernetes deployments, but their database migration steps skip missing manifests. Do not assume a successful rollout means migrations have run. Use the current, approved migration process for the target environment. The retired ConfigMap, table dump and branch-to-environment workflows have been removed.
+
 ### How to deploy an already built branch ?
 
 
@@ -25,35 +27,6 @@
     - Restarts both main-app and worker-app deployments in the selected namespace (no new image is built or applied)
     - Waits for each rollout to complete (10 min timeout per deployment)
     - Notifies Slack (#credreg-notify) with the restart result and run link
-
-### How to Build and deploy a feature branch to a given environment ?
-
-
-- [Link](https://github.com/CredentialEngine/CredentialRegistry/actions/workflows/deploy-branch-to-env.yaml)
-- Trigger: manual
-- Inputs:
-    - branch (any ref, ie: `955-auth-required`)
-    - environment (staging|sandbox|production)
-- Behavior:
-    - Builds and pushes the specified branch to ECR (date + ref tags)
-    - Updates both deployments (registry app and worker) in the selected namespace to that image
-    - Applies the environment’s ConfigMap (Environment values) and restarts app and worker
-    - Waits for rollouts to complete and sends a Slack summary
-    
-
-### Change variable’s value and re-deploy an environment
-
-- [Link](https://github.com/CredentialEngine/CredentialRegistry/actions/workflows/apply-configmap-and-restart.yaml)
-- Trigger: manual
-- Inputs: environment (staging|sandbox|production)
-- Behavior:
-    - Updates the application configuration in the chosen environment
-        - relevant config file:
-            - Production : [https://github.com/CredentialEngine/CredentialRegistry/blob/master/terraform/environments/eks/k8s-manifests-prod/app-configmap.yaml](https://github.com/CredentialEngine/CredentialRegistry/blob/master/terraform/environments/eks/k8s-manifests-sandbox/app-configmap.yaml)
-            - Sandbox : https://github.com/CredentialEngine/CredentialRegistry/blob/master/terraform/environments/eks/k8s-manifests-sandbox/app-configmap.yaml
-            - Staging : [https://github.com/CredentialEngine/CredentialRegistry/blob/master/terraform/environments/eks/k8s-manifests-staging/app-configmap.yaml](https://github.com/CredentialEngine/CredentialRegistry/blob/master/terraform/environments/eks/k8s-manifests-sandbox/app-configmap.yaml)
-    - Restarts the app so the new settings take effect
-    - Notifies Slack with the outcome
 
 ### Cluster Status
 
